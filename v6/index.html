@@ -378,7 +378,28 @@
         st.textContent = res.status === 'awaiting_approval' ? '⏸️ Onay Bekliyor' : '🟢 Tamamlandı';
         st.className = res.status === 'awaiting_approval' ? 'pill pill-warn' : 'pill pill-ok';
       } catch (e) {
-        waitBox.innerHTML = `<div class="msg-head"><span>❌ Bağlantı / İcra Hatası</span></div><div style="color:var(--danger);">${OmniV6.esc(e.message)}</div>`;
+        const hasToken = !!(localStorage.getItem('omni_v6_token') || '').trim();
+        if (hasToken) {
+          try {
+            waitBox.innerHTML = `<div class="msg-head"><span>☁️ Cloudflare Edge 7/24 Yedeği</span><span>0ms Fallback</span></div><div style="color:var(--role-accent);">⚡ PC çevrimdışı — Cloudflare Edge Gemini AI devreye giriyor...</div>`;
+            const edgeRes = await OmniV6.callEdgeAI(prompt, role.category || 'otonom');
+            waitBox.innerHTML = `
+              <div class="msg-head">
+                <span>☁️ Cloudflare Edge • ${OmniV6.esc(edgeRes.provider)} (${OmniV6.esc(edgeRes.role)})</span>
+                <span>0 GitHub dk</span>
+              </div>
+              <div class="msg-body">${OmniV6.renderMarkdown(edgeRes.reply)}</div>
+            `;
+            st.textContent = '☁️ Edge AI Tamamlandı';
+            st.className = 'pill pill-ok';
+            feed.scrollTop = feed.scrollHeight;
+            return;
+          } catch (edgeErr) {
+            waitBox.innerHTML = `<div class="msg-head"><span>❌ PC & Edge Hatası</span></div><div style="color:var(--danger);">PC: ${OmniV6.esc(e.message)}<br/>Edge: ${OmniV6.esc(edgeErr.message)}</div>`;
+          }
+        } else {
+          waitBox.innerHTML = `<div class="msg-head"><span>❌ Bağlantı / İcra Hatası</span></div><div style="color:var(--danger);">${OmniV6.esc(e.message)}</div>`;
+        }
         st.textContent = '❌ Hata';
         st.className = 'pill pill-danger';
       } finally {

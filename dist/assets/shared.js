@@ -148,9 +148,52 @@
   let _rolesCache = DEFAULT_ROLES.slice();
 
   window.OmniV6 = {
+    EDGE_URL: 'https://omni-nexus-cloud-worker.omni-nexus-fariqo.workers.dev',
     isStandalone: IS_STANDALONE,
     pageHref: resolvePageHref,
     getApiBase,
+
+    async callEdgeAI(prompt, roleCategory = 'otonom') {
+      const tok = (localStorage.getItem('omni_v6_token') || '').trim();
+      if (!tok) throw new Error('Bulut Edge AI için COMMANDER_TOKEN tanımlı değil (🔌 Sunucu menüsünden girin).');
+      const r = await fetch(`${this.EDGE_URL}/api/ai`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': tok },
+        body: JSON.stringify({ prompt, role: roleCategory || 'otonom' }),
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || d.diagError || `Edge HTTP ${r.status}`);
+      return d;
+    },
+
+    async discoverTunnelFromEdge() {
+      const tokInput = document.getElementById('srvTokenInput');
+      const tok = (tokInput ? tokInput.value : localStorage.getItem('omni_v6_token') || '').trim();
+      const st = document.getElementById('srvTestStatus');
+      if (!tok) {
+        if (st) st.textContent = '⚠️ Önce COMMANDER_TOKEN alanını girin.';
+        return;
+      }
+      if (st) st.textContent = '🛰️ Cloudflare Edge üzerinden canlı PC tüneli aranıyor...';
+      try {
+        const r = await fetch(`${this.EDGE_URL}/tunnel`, { headers: { 'X-Admin-Secret': tok } });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || `HTTP ${r.status}`);
+        if (d.active && d.tunnel_url) {
+          const inp = document.getElementById('srvBaseInput');
+          if (inp) inp.value = d.tunnel_url;
+          localStorage.setItem('omni_v6_api_base', d.tunnel_url);
+          localStorage.setItem('omni_v6_token', tok);
+          if (st) st.textContent = `✅ Canlı PC tüneli bulundu (${d.tunnel_url})! Test ediliyor...`;
+          await this.saveAndTestServer();
+        } else {
+          if (st) st.textContent = '☁️ PC şu an kapalı/tünel yok — Token kaydedildi; APK sorularını 0ms Cloudflare Edge AI yanıtlayacak!';
+          localStorage.setItem('omni_v6_token', tok);
+        }
+      } catch (e) {
+        if (st) st.textContent = `❌ Edge keşif hatası: ${e.message}`;
+      }
+    },
 
     go(key, query = '') {
       location.href = resolvePageHref(key, query);
@@ -389,7 +432,8 @@
               <input id="srvTokenInput" class="input" type="password" style="margin-top:4px;" placeholder="Yerel PC için boş bırakabilirsiniz" />
             </label>
             <div id="srvTestStatus" style="font-size:12px;color:var(--muted);"></div>
-            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px;">
+            <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px;">
+              <button class="btn btn-sm btn-ok" onclick="OmniV6.discoverTunnelFromEdge()" title="Cloudflare Edge'den açık PC tünelini otomatik çek">⚡ PC Tünelini Otomatik Bul</button>
               <button class="btn btn-sm" onclick="OmniV6.closeServerModal()">Kapat</button>
               <button class="btn btn-primary btn-sm" onclick="OmniV6.saveAndTestServer()">Kaydet & Test Et</button>
             </div>
