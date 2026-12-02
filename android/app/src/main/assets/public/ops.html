@@ -2,26 +2,50 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🛡️ Ops, Siber, Donanım & Bulut — OMNI-NEXUS APEX v6.0</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>🛡️ Ops, Siber, Donanım & Bulut — OMNI-NEXUS APEX v6.5</title>
   <link rel="stylesheet" href="assets/app.css" />
 </head>
 <body>
   <div class="container" style="display:flex;flex-direction:column;gap:14px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    <div class="hero-banner" style="padding:16px 20px;">
       <div>
-        <h2 style="margin:0;font-size:19px;">🛡️ Siber RBP, Donanım, İletişim & Çoklu Bulut Kokpiti</h2>
-        <div style="color:var(--muted);font-size:12.5px;">Gerçek fiziksel donanım ölçümleri, siber güvenlik duruşu, web tarayıcı, telefon/e-posta ve Drive/Yandex yönetimi.</div>
+        <h2 style="margin:0;font-size:19px;letter-spacing:-0.02em;">🛡️ Siber RBP, Donanım, İletişim & Çoklu Bulut Kokpiti</h2>
+        <div style="color:var(--muted);font-size:12.5px;margin-top:3px;">Gerçek fiziksel donanım ölçümleri, siber güvenlik duruşu, web tarayıcı, telefon/e-posta ve Drive/Yandex yönetimi.</div>
       </div>
-      <button class="btn btn-primary btn-sm" onclick="refreshAllKpis()">🔄 Canlı Ölçüm Al</button>
+      <div style="display:flex;gap:7px;flex-wrap:wrap;">
+        <button class="btn btn-sm" onclick="OmniV6.go('agent', '?role=autonomous_cyber')">🛡️ Siber Avcı ile Denetle</button>
+        <button class="btn btn-sm" onclick="OmniV6.go('agent', '?role=assistant_chief')">🎩 Özel Kalem ile Yönet</button>
+        <button class="btn btn-primary btn-sm" onclick="refreshAllKpis()">🔄 Canlı Ölçüm Al</button>
+      </div>
     </div>
 
-    <!-- CANLI KPI KARTLARI -->
+    <!-- CANLI KPI KARTLARI + İLERLEME ÇUBUKLARI -->
     <div class="grid-4">
-      <div class="kpi"><div class="kpi-label">İşlemci & RAM</div><div id="kpiSys" class="kpi-val">...</div><div id="kpiSysSub" class="kpi-sub">Ölçülüyor</div></div>
-      <div class="kpi"><div class="kpi-label">Açık Portlar & Firewall</div><div id="kpiCyber" class="kpi-val">...</div><div id="kpiCyberSub" class="kpi-sub">Denetleniyor</div></div>
-      <div class="kpi"><div class="kpi-label">Telegram 7/24 Botlar</div><div id="kpiTg" class="kpi-val">...</div><div id="kpiTgSub" class="kpi-sub">Kontrol ediliyor</div></div>
-      <div class="kpi"><div class="kpi-label">Telefon WS & Bulut</div><div id="kpiCloud" class="kpi-val">...</div><div id="kpiCloudSub" class="kpi-sub">Kontrol ediliyor</div></div>
+      <div class="kpi">
+        <div class="kpi-label">İşlemci & RAM</div>
+        <div id="kpiSys" class="kpi-val">...</div>
+        <div id="kpiSysSub" class="kpi-sub">Ölçülüyor</div>
+        <div class="kpi-bar"><div id="barSys" class="kpi-bar-fill" style="width:0%;"></div></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Açık Portlar & Firewall</div>
+        <div id="kpiCyber" class="kpi-val">...</div>
+        <div id="kpiCyberSub" class="kpi-sub">Denetleniyor</div>
+        <div class="kpi-bar"><div id="barCyber" class="kpi-bar-fill" style="width:0%;background:linear-gradient(90deg,#f43f5e,#f59e0b);"></div></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Telegram 7/24 Botlar</div>
+        <div id="kpiTg" class="kpi-val">...</div>
+        <div id="kpiTgSub" class="kpi-sub">Kontrol ediliyor</div>
+        <div class="kpi-bar"><div id="barTg" class="kpi-bar-fill" style="width:0%;"></div></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Telefon WS & Bulut</div>
+        <div id="kpiCloud" class="kpi-val">...</div>
+        <div id="kpiCloudSub" class="kpi-sub">Kontrol ediliyor</div>
+        <div class="kpi-bar"><div id="barCloud" class="kpi-bar-fill" style="width:0%;background:linear-gradient(90deg,#a855f7,#38bdf8);"></div></div>
+      </div>
     </div>
 
     <div class="subtabs">
@@ -50,7 +74,7 @@
           <button class="btn btn-sm" onclick="runSec('gh')">🐙 GitHub</button>
         </div>
         <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
-          <div style="font-weight:700;font-size:12.5px;color:var(--accent);">🕷️ AI Web Tarayıcı & Markdown Çıkarıcı</div>
+          <div style="font-weight:700;font-size:12.5px;color:var(--role-accent);">🕷️ AI Web Tarayıcı & Markdown Çıkarıcı</div>
           <div style="display:flex;gap:6px;">
             <input id="crawlUrl" class="input" placeholder="https://..." />
             <label style="display:flex;align-items:center;gap:4px;font-size:11.5px;white-space:nowrap;"><input id="crawlJs" type="checkbox" /> JS</label>
@@ -175,12 +199,21 @@
         ]);
         document.getElementById('kpiSys').textContent = `CPU %${tel.cpu_pct} • RAM %${tel.ram_pct}`;
         document.getElementById('kpiSysSub').textContent = `${tel.cpu_cores} Çekirdek • ${tel.disk_free_gb} GB Boş`;
+        document.getElementById('barSys').style.width = `${Math.min(100, Math.round(tel.ram_pct || 0))}%`;
+
         document.getElementById('kpiCyber').textContent = `${cyb.total_listening_ports} Port`;
         document.getElementById('kpiCyberSub').textContent = `${(cyb.firewall_profiles || []).join(' ')} • SAST: ${cyb.core_sast_findings}`;
-        document.getElementById('kpiTg').textContent = `${tg.bots_count || 0} Aktif Bot`;
+        document.getElementById('barCyber').style.width = `${Math.min(100, Math.max(12, (cyb.total_listening_ports || 0) * 3))}%`;
+
+        const botsCnt = tg.bots_count || 0;
+        document.getElementById('kpiTg').textContent = `${botsCnt} Aktif Bot`;
         document.getElementById('kpiTgSub').textContent = (tg.bots || []).map(b => '@' + b.username).join(', ');
+        document.getElementById('barTg').style.width = `${botsCnt > 0 ? 100 : 15}%`;
+
+        const accCnt = (st.accounts || []).length;
         document.getElementById('kpiCloud').textContent = ph.ws_bridge_running ? 'WS :8766 Açık' : 'WS Kapalı';
-        document.getElementById('kpiCloudSub').textContent = `${(st.accounts || []).length} Bulut Hesabı Bağlı`;
+        document.getElementById('kpiCloudSub').textContent = `${accCnt} Bulut Hesabı Bağlı`;
+        document.getElementById('barCloud').style.width = `${ph.ws_bridge_running ? Math.min(100, 50 + accCnt * 15) : 25}%`;
 
         document.getElementById('tgSummary').innerHTML = (tg.bots || []).map(b => `<div>🤖 <strong>@${OmniV6.esc(b.username)}</strong> — Mod: <code>${OmniV6.esc(b.mode)}</code> ${b.webhook_url ? '(' + OmniV6.esc(b.webhook_url) + ')' : ''}</div>`).join('');
         document.getElementById('telSummary').textContent = `WSS :${ph.ws_local_port} (${ph.ws_bridge_running ? 'Açık' : 'Kapalı'}) • Twilio: ${ph.twilio_configured ? 'Hazır' : 'Yapılandırılmadı'}`;

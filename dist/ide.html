@@ -2,67 +2,85 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>📂 PC Dosya & Kod Editörü — OMNI-NEXUS APEX v6.0</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>📂 PC Dosya & Kod Editörü — OMNI-NEXUS APEX v6.5</title>
   <link rel="stylesheet" href="assets/app.css" />
+  <style>
+    @media (max-width: 920px) {
+      #ideEditorPane.mob-hidden, #ideTermPane.mob-hidden { display: none !important; }
+    }
+  </style>
 </head>
 <body>
   <div class="ide-shell">
-    <!-- SOL PANEL: Çok-Klasörlü Dosya Gezgini & Kod Arama -->
+    <!-- SOL PANEL: Çok-Klasörlü Dosya Gezgini & Kod Arama (Mobilde Slide-Over Drawer) -->
     <aside class="sidebar">
-      <div style="font-weight:800;font-size:13px;color:var(--accent);">📂 PC Dosya Gezgini</div>
-      <div style="display:flex;flex-wrap:wrap;gap:4px;">
-        <button class="btn btn-sm" onclick="browseDir('C:\\OtonomAsistan\\Antigravity_V4_Ultra')">🏠 Ana Uygulama</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-weight:800;font-size:13px;color:var(--role-accent);">📂 PC Dosya Gezgini</span>
+        <button class="btn btn-sm mobile-menu-btn" style="width:28px;height:28px;font-size:12px;" onclick="OmniV6.toggleSidebar(false)">✕</button>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px;">
+        <button class="btn btn-sm" onclick="browseDir('C:\\OtonomAsistan\\Antigravity_V4_Ultra')">🏠 Ana</button>
         <button class="btn btn-sm" onclick="browseDir('C:\\Users\\dhm16596\\.gemini\\antigravity\\scratch')">🧪 Scratch</button>
         <button class="btn btn-sm" onclick="browseDir('C:\\Users\\dhm16596\\Desktop')">🖥️ Masaüstü</button>
         <button class="btn btn-sm" onclick="browseDir('C:\\Users\\dhm16596\\Downloads')">📥 İndirilenler</button>
       </div>
-      <div style="display:flex;gap:4px;">
+      <div style="display:flex;gap:5px;">
         <input id="dirPathInput" class="input" style="font-size:11.5px;font-family:var(--font-mono);" value="C:\OtonomAsistan\Antigravity_V4_Ultra" onkeydown="if(event.key==='Enter')browseDir(this.value)" />
         <button class="btn btn-sm btn-primary" onclick="browseDir(document.getElementById('dirPathInput').value)">Git</button>
       </div>
-      <div style="display:flex;gap:4px;">
+      <div style="display:flex;gap:5px;">
         <input id="grepInput" class="input" style="font-size:11.5px;" placeholder="Klasörde metin/kod ara (grep)..." onkeydown="if(event.key==='Enter')runGrep()" />
         <button class="btn btn-sm" onclick="runGrep()">🔍</button>
       </div>
       <div id="fileList" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px;"></div>
     </aside>
 
-    <!-- SAĞ ALAN: Kod Editörü + Git Barı + Canlı Terminal + Yedekler -->
-    <main style="display:flex;flex-direction:column;height:100%;overflow:hidden;">
+    <!-- SAĞ ALAN: Mobil Sekme Çubuğu + Kod Editörü + Git Barı + Canlı Terminal -->
+    <main style="display:flex;flex-direction:column;height:100%;overflow:hidden;min-width:0;">
+      <div class="mobile-view-tabs">
+        <button class="btn btn-sm" onclick="OmniV6.toggleSidebar(true)">📁 Dosyalar</button>
+        <button id="mobTabEd" class="btn btn-sm btn-primary" onclick="setMobPane('editor')">📝 Editör</button>
+        <button id="mobTabTerm" class="btn btn-sm" onclick="setMobPane('term')">💻 Terminal</button>
+        <button class="btn btn-sm" onclick="sendFileToCoder()">🛠️ Ajan'a Gönder</button>
+      </div>
+
       <div class="chat-toolbar">
-        <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:220px;">
+        <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:200px;">
           <input id="activeFilePath" class="input" style="font-family:var(--font-mono);font-size:12px;" placeholder="Soldan bir dosya seçin veya yeni dosya yolu yazın..." />
-          <button class="btn btn-ok btn-sm" onclick="saveCurrentFile()">💾 Yedekle & Kaydet (Ctrl+S)</button>
+          <button class="btn btn-ok btn-sm" onclick="saveCurrentFile()" style="white-space:nowrap;">💾 Kaydet</button>
         </div>
-        <div style="display:flex;gap:6px;">
-          <button class="btn btn-sm" onclick="checkGitStatus()">🐙 Git Durumu</button>
-          <button class="btn btn-primary btn-sm" onclick="gitCommitPush()">🚀 GitHub Push</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sm" onclick="sendFileToCoder()">🛠️ Kod Mimarı İle Aç</button>
+          <button class="btn btn-sm" onclick="checkGitStatus()">🐙 Git</button>
+          <button class="btn btn-primary btn-sm" onclick="gitCommitPush()">🚀 Push</button>
           <button class="btn btn-sm" onclick="toggleBackups()">🕒 Yedekler</button>
         </div>
       </div>
 
       <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;padding:12px;gap:10px;">
-        <textarea id="codeEditor" class="textarea textarea-mono" style="flex:1;resize:none;" placeholder="Dosya içeriği burada açılır..."></textarea>
+        <div id="ideEditorPane" style="flex:1;display:flex;flex-direction:column;overflow:hidden;gap:10px;">
+          <textarea id="codeEditor" class="textarea textarea-mono" style="flex:1;resize:none;" placeholder="Dosya içeriği burada açılır..."></textarea>
 
-        <div id="backupDrawer" class="card" style="display:none;max-height:190px;overflow-y:auto;">
-          <div class="card-title"><span>🕒 Zorunlu SHA-256 Yedek Geçmişi (_backup)</span><button class="btn btn-sm" onclick="toggleBackups()">✕</button></div>
-          <div id="backupList" style="font-size:12px;"></div>
+          <div id="backupDrawer" class="card" style="display:none;max-height:190px;overflow-y:auto;">
+            <div class="card-title"><span>🕒 Zorunlu SHA-256 Yedek Geçmişi (_backup)</span><button class="btn btn-sm" onclick="toggleBackups()">✕</button></div>
+            <div id="backupList" style="font-size:12px;"></div>
+          </div>
         </div>
 
         <!-- Entegre Terminal -->
-        <div class="card" style="padding:10px 12px;">
-          <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">
+        <div id="ideTermPane" class="card" style="padding:10px 12px;">
+          <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap;">
             <span style="font-weight:700;font-size:12px;color:var(--ok);">💻 Entegre Terminal</span>
-            <select id="shellSelect" class="select" style="width:auto;padding:3px 8px;font-size:11.5px;">
+            <select id="shellSelect" class="select" style="width:auto;padding:4px 8px;font-size:11.5px;">
               <option value="powershell">PowerShell</option>
               <option value="cmd">CMD</option>
               <option value="bash">Git Bash</option>
             </select>
-            <input id="termCmdInput" class="input textarea-mono" style="flex:1;padding:5px 9px;font-size:12px;" placeholder="Komut yaz (ör. py --version, git log -n 5 --oneline, dir)..." onkeydown="if(event.key==='Enter')runTerminal()" />
+            <input id="termCmdInput" class="input textarea-mono" style="flex:1;min-width:160px;padding:6px 10px;font-size:12px;" placeholder="Komut yaz (py --version, git status, dir)..." onkeydown="if(event.key==='Enter')runTerminal()" />
             <button class="btn btn-primary btn-sm" onclick="runTerminal()">▶️ Çalıştır</button>
           </div>
-          <pre id="termOut" style="margin:0;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:var(--font-mono);font-size:11.5px;max-height:165px;overflow:auto;color:#a7f3d0;">Hazır.</pre>
+          <pre id="termOut" style="margin:0;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:var(--font-mono);font-size:11.5px;max-height:185px;overflow:auto;color:#a7f3d0;">Hazır.</pre>
         </div>
       </div>
     </main>
@@ -72,6 +90,24 @@
   <script>
     OmniV6.mountShell('ide');
     let currentDir = 'C:\\OtonomAsistan\\Antigravity_V4_Ultra';
+
+    function setMobPane(pane) {
+      const ed = document.getElementById('ideEditorPane');
+      const tm = document.getElementById('ideTermPane');
+      const bEd = document.getElementById('mobTabEd');
+      const bTm = document.getElementById('mobTabTerm');
+      ed.classList.toggle('mob-hidden', pane !== 'editor');
+      tm.classList.toggle('mob-hidden', pane !== 'term');
+      bEd.classList.toggle('btn-primary', pane === 'editor');
+      bTm.classList.toggle('btn-primary', pane === 'term');
+    }
+
+    function sendFileToCoder() {
+      const p = document.getElementById('activeFilePath').value.trim() || currentDir;
+      localStorage.setItem('omni_v6_role', 'autonomous_coder');
+      OmniV6.toast('🛠️ Otonom Yazılım Mimarına aktarılıyor...');
+      OmniV6.go('agent', '?role=autonomous_coder');
+    }
 
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -116,15 +152,16 @@
       if (!res.ok) return box.innerHTML = `<div style="color:var(--danger);font-size:12px;">${OmniV6.esc(res.error)}</div>`;
       box.innerHTML = (res.hits || []).map(h => {
         const escP = h.file.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-        return `<div class="file-row" style="flex-direction:column;" onclick="openFile('${escP}')"><span style="color:var(--accent);">${OmniV6.esc(h.file.split('\\').pop())}:${h.line}</span><span style="color:var(--muted);font-size:11px;">${OmniV6.esc(h.text)}</span></div>`;
+        return `<div class="file-row" style="flex-direction:column;" onclick="openFile('${escP}')"><span style="color:var(--role-accent);">${OmniV6.esc(h.file.split('\\').pop())}:${h.line}</span><span style="color:var(--muted);font-size:11px;">${OmniV6.esc(h.text)}</span></div>`;
       }).join('') || '<div style="color:var(--muted);font-size:12px;padding:6px;">Sonuç bulunamadı.</div>';
     }
 
     async function openFile(pathStr) {
       document.getElementById('activeFilePath').value = pathStr;
+      OmniV6.toggleSidebar(false);
+      setMobPane('editor');
       const res = await OmniV6.apiPost('/api/agent/tool', { tool: 'fs_read_file', args: { path: pathStr, start_line: 1, end_line: 1500 } });
       if (!res.ok) return OmniV6.toast('❌ ' + (res.error || res.reason));
-      // Strip line number prefix "12: " for clean editing
       const raw = (res.content || '').split('\n').map(l => l.replace(/^\d+:\s/, '')).join('\n');
       document.getElementById('codeEditor').value = raw;
       OmniV6.toast('📄 Açıldı: ' + pathStr.split('\\').pop());
@@ -136,9 +173,7 @@
       if (!pathStr) return OmniV6.toast('Önce dosya yolu belirtin.');
       const res = await OmniV6.apiPost('/api/agent/tool', { tool: 'fs_write_file', args: { path: pathStr, content }, approved: forceApproved });
       if (res.policy_status === 'REQUIRE_APPROVAL') {
-        if (confirm(`⚠️ ONAY GEREKLİ:\n${res.reason}\n\nYedek alarak yazmayı onaylıyor musunuz?`)) {
-          return saveCurrentFile(true);
-        }
+        if (confirm(`⚠️ ONAY GEREKLİ:\n${res.reason}\n\nYedek alarak yazmayı onaylıyor musunuz?`)) return saveCurrentFile(true);
         return;
       }
       if (!res.ok) return OmniV6.toast('❌ ' + (res.error || res.reason));
@@ -168,6 +203,7 @@
     }
 
     async function checkGitStatus() {
+      setMobPane('term');
       const res = await OmniV6.apiPost('/api/agent/tool', { tool: 'github_ops', args: { action: 'git_status', local_dir: currentDir } });
       document.getElementById('termOut').textContent = JSON.stringify(res, null, 2);
     }
@@ -175,6 +211,7 @@
     async function gitCommitPush() {
       const msg = prompt('Commit mesajı:', 'chore: OMNI-NEXUS IDE update');
       if (!msg) return;
+      setMobPane('term');
       document.getElementById('termOut').textContent = '🚀 GitHub push yapılıyor...';
       const res = await OmniV6.apiPost('/api/agent/tool', { tool: 'github_ops', args: { action: 'git_commit_push', local_dir: currentDir, message: msg } });
       document.getElementById('termOut').textContent = JSON.stringify(res, null, 2);

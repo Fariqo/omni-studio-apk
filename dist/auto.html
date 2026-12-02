@@ -2,23 +2,33 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🤖 Otomasyon Stüdyosu — OMNI-NEXUS APEX v6.0</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>🤖 Otomasyon Stüdyosu — OMNI-NEXUS APEX v6.5</title>
   <link rel="stylesheet" href="assets/app.css" />
 </head>
 <body>
   <div class="container" style="display:flex;flex-direction:column;gap:16px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    <div class="hero-banner" style="padding:16px 20px;">
       <div>
-        <h2 style="margin:0;font-size:19px;">🤖 Otonom İş Akışı & Zamanlayıcı Stüdyosu</h2>
-        <div style="color:var(--muted);font-size:12.5px;">PC açıkken arka planda otomatik çalışan görevler, web takibi, bulut yedekleme ve Telegram raporları.</div>
+        <h2 style="margin:0;font-size:19px;letter-spacing:-0.02em;">🤖 Otonom İş Akışı & Zamanlayıcı Stüdyosu</h2>
+        <div style="color:var(--muted);font-size:12.5px;margin-top:3px;">30 saniyelik arka plan döngüsüyle çalışan otonom ajan görevleri, web bekçisi, GitHub senkronu ve Telegram brifingleri.</div>
       </div>
-      <span id="schedBadge" class="pill pill-ok">🟢 Zamanlayıcı Aktif</span>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span id="schedBadge" class="pill pill-ok">🟢 Zamanlayıcı Aktif</span>
+        <button class="btn btn-primary btn-sm" onclick="OmniV6.go('agent', '?role=automation_architect')">⚙️ Otomasyon Mimarı Rolüyle Doğal Dilde Kur</button>
+      </div>
     </div>
 
-    <!-- Hazır Tek-Tık Şablonlar -->
+    <!-- Rol Bazlı Hazır Tek-Tık Şablonlar -->
     <div class="card">
-      <div class="card-title"><span>⚡ Tek-Tık Hazır Otomasyon Şablonları</span></div>
+      <div class="card-title">
+        <span>⚡ Tek-Tık Hazır Otomasyon Şablonları</span>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          <span class="pill" style="color:#38bdf8;">⚡ Otonom</span>
+          <span class="pill" style="color:#10b981;">🤖 Otomasyon</span>
+          <span class="pill" style="color:#a855f7;">🧠 Asistan</span>
+        </div>
+      </div>
       <div id="presetGrid" class="grid-3"></div>
     </div>
 
@@ -33,7 +43,7 @@
               <option value="agent_prompt">⚡ Otonom Ajan Görevi (Doğal Dil)</option>
               <option value="web_monitor">🌐 Web Sayfası Değişiklik Takibi</option>
               <option value="shell_command">💻 PowerShell Komutu (Politika Onaylı)</option>
-              <option value="health_telegram_report">🛡️ Sistem & Siber Sağlık Raporu</option>
+              <option value="health_telegram_report">🧠 Asistan Sistem & Siber Raporu</option>
               <option value="cloud_backup">☁️ Çoklu Drive & Yandex Yedekleme</option>
               <option value="monorepo_sync">🔗 Tek-Uygulama Senkronizasyonu</option>
             </select>
@@ -65,6 +75,12 @@
   <script>
     OmniV6.mountShell('auto');
 
+    function roleTagForKind(kind) {
+      if (kind === 'health_telegram_report') return '<span class="pill" style="color:#a855f7;">🧠 Asistan</span>';
+      if (kind === 'agent_prompt' || kind === 'shell_command') return '<span class="pill" style="color:#38bdf8;">⚡ Otonom</span>';
+      return '<span class="pill" style="color:#10b981;">🤖 Otomasyon</span>';
+    }
+
     async function loadAll() {
       const d = await OmniV6.apiGet('/api/automations');
       document.getElementById('schedBadge').textContent = d.scheduler_active ? '🟢 Zamanlayıcı Aktif (30sn döngü)' : '⚪ Beklemede';
@@ -72,8 +88,11 @@
       document.getElementById('presetGrid').innerHTML = (d.presets || []).map(p => `
         <div class="card" style="background:var(--bg-input);display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
           <div>
-            <div style="font-weight:700;font-size:13px;">${OmniV6.esc(p.name)}</div>
-            <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">${OmniV6.esc(p.description)}</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+              <div style="font-weight:700;font-size:13px;">${OmniV6.esc(p.name)}</div>
+              ${roleTagForKind(p.kind)}
+            </div>
+            <div style="font-size:11.5px;color:var(--muted);">${OmniV6.esc(p.description)}</div>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span class="pill">⏱️ ${p.interval_minutes} dk</span>
@@ -85,10 +104,13 @@
       const list = d.automations || [];
       document.getElementById('activeList').innerHTML = list.map(a => `
         <div class="card" style="background:var(--bg-input);padding:10px 12px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <div>
-              <strong>${OmniV6.esc(a.name)}</strong>
-              <div style="font-size:11px;color:var(--muted);">${OmniV6.esc(a.kind)} • Her ${a.interval_minutes} dk • Son: ${OmniV6.esc(a.last_run_str || 'Henüz çalışmadı')} (${OmniV6.esc(a.last_status)})</div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <strong>${OmniV6.esc(a.name)}</strong>
+                ${roleTagForKind(a.kind)}
+              </div>
+              <div style="font-size:11px;color:var(--muted);margin-top:3px;">${OmniV6.esc(a.kind)} • Her ${a.interval_minutes} dk • Son: ${OmniV6.esc(a.last_run_str || 'Henüz çalışmadı')} (${OmniV6.esc(a.last_status)})</div>
             </div>
             <div style="display:flex;gap:5px;">
               <button class="btn btn-sm btn-ok" onclick="runNow('${OmniV6.esc(a.id)}')">▶️ Çalıştır</button>

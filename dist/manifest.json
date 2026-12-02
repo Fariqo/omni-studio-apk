@@ -1,6 +1,6 @@
 {
-  "name": "OMNI-NEXUS APEX OS v6.0",
-  "short_name": "OMNI-APEX v6",
+  "name": "OMNI-NEXUS APEX OS v6.5",
+  "short_name": "OMNI-APEX",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#060911",

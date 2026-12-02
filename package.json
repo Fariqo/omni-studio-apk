@@ -1,7 +1,7 @@
 {
   "name": "omni-apex-studio-os",
-  "version": "6.0.0",
-  "description": "OMNI-NEXUS APEX OS v6.0: 5 Uzman Arayuz, Gercek Gemini Function Calling Ajan, PC IDE, Otomasyon, Siber RBP & Coklu-Bulut",
+  "version": "6.5.0",
+  "description": "OMNI-NEXUS APEX OS v6.5: Hyper-Glass UI, Mobil APK Alt Navigasyon, 3-Sutunlu Ajan Rolleri (Otonom/Otomasyon/Asistan) & 14 Gercek Arac",
   "author": "Omni-Apex Studio",
   "license": "MIT",
   "main": "electron-main.js",

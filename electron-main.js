@@ -94,7 +94,7 @@ async function createWindow() {
     minHeight: 640,
     backgroundColor: '#060911',
     autoHideMenuBar: true,
-    title: 'OMNI-NEXUS APEX OS v6.0 — Otonom Ajan, PC IDE, Otomasyon & Siber/Bulut Kokpiti',
+    title: 'OMNI-NEXUS APEX OS v6.5 — Otonom, Otomasyon & Asistan Komuta Merkezi',
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
