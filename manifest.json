@@ -1,9 +1,9 @@
 {
-  "name": "OMNI-NEXUS APEX OS v6.5",
+  "name": "OMNI-NEXUS APEX OS v7.0",
   "short_name": "OMNI-APEX",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#060911",
-  "theme_color": "#060911",
-  "description": "5 Uzman Arayüzlü Otonom AI Ajan Merkezi, PC IDE, Otomasyon, Siber RBP ve Çoklu-Bulut Kokpiti"
+  "background_color": "#05070B",
+  "theme_color": "#05070B",
+  "description": "OMNI-NEXUS APEX OS v7.0 Singularity: Mobil-Öncelikli Otonom Ajan, Görsel Akış Zinciri, HTTP+stdio MCP Hub, 17 Araç & 7/24 Edge Kokpiti"
 }

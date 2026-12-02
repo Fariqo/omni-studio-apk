@@ -66,11 +66,11 @@ async function ensureDaemonRunning() {
 
 const SPLASH_HTML = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>
 body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
-background:#060911;color:#e5edf7;font-family:Segoe UI,system-ui,sans-serif;gap:14px}
+background:#05070B;color:#e5edf7;font-family:Segoe UI,system-ui,sans-serif;gap:14px}
 .dot{width:14px;height:14px;border-radius:50%;background:#38bdf8;box-shadow:0 0 22px #38bdf8;animation:p 1.2s infinite}
 @keyframes p{0%,100%{opacity:.4;transform:scale(.9)}50%{opacity:1;transform:scale(1.25)}}
 h2{margin:0;font-size:18px;letter-spacing:.4px}p{margin:0;font-size:13px;color:#94a3b8}
-</style></head><body><div class="dot"></div><h2>OMNI-NEXUS APEX OS v6.0</h2>
+</style></head><body><div class="dot"></div><h2>OMNI-NEXUS APEX OS v7.0</h2>
 <p>Tek-portlu yerel otonom sunucu (:8765) başlatılıyor...</p></body></html>`;
 
 async function createWindow() {
@@ -92,9 +92,9 @@ async function createWindow() {
     height: 920,
     minWidth: 960,
     minHeight: 640,
-    backgroundColor: '#060911',
+    backgroundColor: '#05070B',
     autoHideMenuBar: true,
-    title: 'OMNI-NEXUS APEX OS v6.5 — Otonom, Otomasyon & Asistan Komuta Merkezi',
+    title: 'OMNI-NEXUS APEX OS v7.0 — Singularity',
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,

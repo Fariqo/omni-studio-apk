@@ -1,7 +1,7 @@
 {
   "name": "omni-apex-studio-os",
-  "version": "6.5.0",
-  "description": "OMNI-NEXUS APEX OS v6.5: Hyper-Glass UI, Mobil APK Alt Navigasyon, 3-Sutunlu Ajan Rolleri (Otonom/Otomasyon/Asistan) & 14 Gercek Arac",
+  "version": "7.0.0",
+  "description": "OMNI-NEXUS APEX OS v7.0 Singularity: Mobil-Oncelikli Native APK/Desktop, Gorsel Zincir, MCP Hub, Sesli Kure, 12 Rol & 17 Gercek Arac",
   "author": "Omni-Apex Studio",
   "license": "MIT",
   "main": "electron-main.js",

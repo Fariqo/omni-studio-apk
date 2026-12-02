@@ -3,10 +3,12 @@
   "appName": "OmniApexStudio",
   "webDir": "dist",
   "bundledWebRuntime": false,
+  "backgroundColor": "#05070B",
   "server": {
     "androidScheme": "https"
   },
   "android": {
+    "backgroundColor": "#05070B",
     "allowMixedContent": true,
     "captureInput": true,
     "webContentsDebuggingEnabled": true
