@@ -255,13 +255,17 @@
     return d;
   }
 
+  function getWorkerUrl() {
+    return (localStorage.getItem('omni_v7_worker_url') || EDGE_URL).trim().replace(/\/+$/, '');
+  }
+
   async function discoverTunnelFromEdge() {
     const tok = (document.getElementById('srvTokenInput')?.value || localStorage.getItem('omni_v6_token') || '').trim();
     if (!tok) { toast('Önce COMMANDER_TOKEN giriniz.'); return; }
     const st = document.getElementById('srvTestStatus');
     if (st) st.textContent = '⏳ Cloudflare Edge üzerinden canlı tünel aranıyor...';
     try {
-      const r = await fetch(`${EDGE_URL}/tunnel`, { headers: { 'X-Admin-Secret': tok } });
+      const r = await fetch(`${getWorkerUrl()}/tunnel`, { headers: { 'X-Admin-Secret': tok } });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
       if (d.active && d.tunnel_url) {
@@ -281,8 +285,8 @@
 
   async function callEdgeAI(prompt, roleCat) {
     const tok = (localStorage.getItem('omni_v6_token') || '').trim();
-    if (!tok) throw new Error('Edge yedek AI için Ayarlar/Bağlantı bölümünden COMMANDER_TOKEN giriniz.');
-    const r = await fetch(`${EDGE_URL}/api/ai`, {
+    if (!tok) throw new Error('Edge yedek AI için COMMANDER_TOKEN giriniz.');
+    const r = await fetch(`${getWorkerUrl()}/api/ai`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': tok },
       body: JSON.stringify({ prompt, role: roleCat || 'otonom' }),
@@ -290,6 +294,34 @@
     const d = await r.json();
     if (!r.ok || !d.ok) throw new Error(d.error || `Edge HTTP ${r.status}`);
     return d;
+  }
+
+  async function callDirectGeminiApk(prompt, roleObj) {
+    const gKey = (localStorage.getItem('omni_v7_gemini_key') || '').trim();
+    if (!gKey) throw new Error('Doğrudan mobil AI için Kasa > 🔑 API & GitHub sekmesinden GEMINI_API_KEY giriniz veya 6 haneli kodla eşleştiriniz.');
+    const sys = `Sen OMNI-NEXUS APEX OS v7.1 Mobil Asistanısın. Aktif Rol: ${roleObj.name} (${roleObj.tagline}). Türkçe, net ve uygulanabilir yanıt ver.`;
+    const models = ['gemini-3.8-flash', 'gemini-flash-latest'];
+    let lastErr = '';
+    for (const mdl of models) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${encodeURIComponent(gKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: sys }] },
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.35 },
+          }),
+        });
+        const d = await r.json();
+        const txt = d?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
+        if (txt) return { ok: true, model: `apk-direct:${mdl}`, reply: txt };
+        lastErr = d?.error?.message || `HTTP ${r.status}`;
+      } catch (e) {
+        lastErr = e.message;
+      }
+    }
+    throw new Error(lastErr || 'Doğrudan Gemini çağrısı başarısız.');
   }
 
   function applyTheme(theme) {
@@ -357,7 +389,7 @@
             <div class="rail-orb"></div>
             <div>
               <div class="rail-title">OMNI-APEX OS</div>
-              <div class="rail-sub">v7.0 Singularity</div>
+              <div class="rail-sub">v7.1 Singularity</div>
             </div>
           </div>
           <nav class="rail-nav" id="railNav"></nav>
@@ -366,7 +398,10 @@
               <span id="railRoleLabel">👑 Otonom Komutan</span>
             </div>
             <div style="font-size:11px;color:var(--muted);" id="railStatsText">Bağlantı kontrol ediliyor...</div>
-            <button class="btn btn-sm" onclick="OmniApp.openServerModal()">🔌 Sunucu / Tünel</button>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-sm" style="flex:1;" onclick="OmniApp.goView('vault','keys')">🔑 API & GitHub</button>
+              <button class="btn btn-sm" onclick="OmniApp.openServerModal()">🔌</button>
+            </div>
           </div>
         </aside>
 
@@ -384,6 +419,7 @@
                 <span id="connShort">Kontrol</span>
                 <span id="connLong" class="conn-label-long"></span>
               </button>
+              <button class="icon-btn" onclick="OmniApp.goView('vault','keys')" title="API, Token, ID & GitHub Ayarları">🔑</button>
               <button id="bellBtn" class="icon-btn" onclick="OmniApp.goView('mission')" title="Onaylar & Sistem Radarı">
                 🔔<span id="approvalCountBadge" class="badge-dot" style="display:none;">0</span>
               </button>
@@ -585,6 +621,7 @@
       })(),
       refreshSessions(),
       refreshApprovals(),
+      autoHydrateCredentials(),
     ]);
 
     setActiveRole(S.roleId);
@@ -617,13 +654,53 @@
     } catch (_) {}
   }
 
+  function normalizeMsg(m) {
+    if (!m || typeof m !== 'object') return { role: 'assistant', text: '' };
+    const steps = m.steps || (Array.isArray(m.tool_trace) ? m.tool_trace.map(t => ({
+      tool: t.tool || 'tool',
+      args: t.args || {},
+      result: t.result || { ok: t.status === 'OK' || t.status === 'APPROVED_OK', policy_status: t.status, preview: t.preview }
+    })) : []);
+    return {
+      ...m,
+      text: m.text ?? m.content ?? '',
+      ts: m.ts || m.timestamp || '',
+      steps,
+      role_badge: m.role_badge || (m.role_name ? `${m.role_icon || '🤖'} ${m.role_name}` : ''),
+    };
+  }
+
+  function persistLocalMsgs() {
+    try {
+      localStorage.setItem('omni_v6_msgs_' + S.sessionId, JSON.stringify((S.activeMsgs || []).slice(-60)));
+    } catch (_) {}
+  }
+
   async function refreshSessions() {
+    let loadedFromServer = false;
     try {
       const d = await apiGet('/api/agent/sessions');
       S.sessions = d.sessions || [];
+      if ((!localStorage.getItem('omni_v6_session')) && S.sessions.length > 0) {
+        S.sessionId = S.sessions[0].id;
+        localStorage.setItem('omni_v6_session', S.sessionId);
+      }
       const cur = await apiGet(`/api/agent/session?id=${encodeURIComponent(S.sessionId)}`);
-      S.activeMsgs = cur.session?.messages || [];
+      const srvMsgs = (cur.session?.messages || []).map(normalizeMsg);
+      if (srvMsgs.length > 0) {
+        S.activeMsgs = srvMsgs;
+        persistLocalMsgs();
+        loadedFromServer = true;
+      }
     } catch (_) {}
+    if (!loadedFromServer) {
+      try {
+        const cached = JSON.parse(localStorage.getItem('omni_v6_msgs_' + S.sessionId) || '[]');
+        S.activeMsgs = Array.isArray(cached) ? cached.map(normalizeMsg) : [];
+      } catch (_) {
+        S.activeMsgs = [];
+      }
+    }
   }
 
   /* ========================================================================
@@ -634,8 +711,19 @@
     const role = getActiveRole();
     const msgs = S.activeMsgs || [];
 
+    const needsSetupBanner = (IS_STANDALONE && !localStorage.getItem('omni_v6_token') && !localStorage.getItem('omni_v7_gemini_key')) ? `
+      <div class="approval-card" style="max-width:760px;width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div>
+          <div style="font-weight:800;font-size:13px;color:#fbbf24;">🔑 APK Kurulumu: API, Token, ID & GitHub Henüz Tanımlanmadı</div>
+          <div style="font-size:11.5px;color:var(--muted);">6 haneli eşleştirme koduyla 2 saniyede otomatik çekin veya doğrudan manuel girin.</div>
+        </div>
+        <button class="btn btn-sm btn-accent" onclick="OmniApp.goView('vault','keys')">⚡ Hemen Eşitle / Gir</button>
+      </div>
+    ` : '';
+
     const feedHtml = msgs.length === 0 ? `
       <div class="welcome-hero">
+        ${needsSetupBanner}
         <div class="welcome-emblem">${role.icon}</div>
         <h2 class="welcome-title">${esc(role.name)}</h2>
         <p class="welcome-sub">${esc(role.tagline)}</p>
@@ -801,15 +889,28 @@
           ts: nowStr,
         });
       } catch (edgeErr) {
-        S.activeMsgs.push({
-          role: 'assistant',
-          text: `⚠️ **PC & Edge Erişilemedi:** ${err.message}\n\nEdge Yedek: ${edgeErr.message}`,
-          role_badge: 'Bağlantı Uyarısı',
-          ts: nowStr,
-        });
+        try {
+          const directRes = await callDirectGeminiApk(prompt, getActiveRole());
+          S.connMode = 'edge';
+          S.activeMsgs.push({
+            role: 'assistant',
+            text: `📱 **[Doğrudan APK Yerel Gemini Modu]**\n\n${directRes.reply}`,
+            model: directRes.model,
+            role_badge: `${getActiveRole().icon} Mobil Gemini`,
+            ts: nowStr,
+          });
+        } catch (directErr) {
+          S.activeMsgs.push({
+            role: 'assistant',
+            text: `⚠️ **Bağlantı / Anahtar Gerekli:**\n• PC: ${err.message}\n• Edge: ${edgeErr.message}\n• Mobil Gemini: ${directErr.message}\n\n👉 Sağ üstteki **🔑** butonuna dokunarak **6 Haneli Eşleştirme Kodu** veya manuel API/Token girişi yapabilirsiniz.`,
+            role_badge: 'Kurulum Sihirbazı',
+            ts: nowStr,
+          });
+        }
       }
     } finally {
       S.busy = false;
+      persistLocalMsgs();
       updateChrome();
       renderPulse();
     }
@@ -1614,6 +1715,119 @@
           </div>
         </div>
       `;
+    } else if (sub === 'keys') {
+      const cBase = localStorage.getItem('omni_v6_api_base') || '';
+      const cEdge = localStorage.getItem('omni_v7_worker_url') || EDGE_URL;
+      const cTok = localStorage.getItem('omni_v6_token') || '';
+      const cGem = localStorage.getItem('omni_v7_gemini_key') || '';
+      const cGhPat = localStorage.getItem('omni_v7_github_pat') || '';
+      const cGhOwner = localStorage.getItem('omni_v7_github_owner') || 'Fariqo';
+      const cGhRepo = localStorage.getItem('omni_v7_github_repo') || 'Fariqo/omni-studio-apk';
+      const cTgWork = localStorage.getItem('omni_v7_tg_work') || '';
+      const cTgHome = localStorage.getItem('omni_v7_tg_home') || '';
+      const cUid = localStorage.getItem('omni_v7_user_id') || '';
+
+      body = `
+        <div class="bento-grid">
+          <div class="card">
+            <div class="card-title"><span>⚡ Otomatik Eşitleme (PC • Edge 7/24 • .env)</span></div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">
+              Telefonda uzun anahtar yazmadan tüm <strong>Gemini API, GitHub PAT, Telegram Token, User ID ve Sunucu</strong> ayarlarını tek dokunuşla çekin:
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div style="padding:10px;border:1px solid var(--border);border-radius:12px;background:var(--surface-input);">
+                <div style="font-weight:700;font-size:12.5px;margin-bottom:6px;">1️⃣ 6-Haneli Eşleştirme Kodu (En Kolay — TV / WhatsApp Web Tarzı)</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                  <input id="pairPinInput" class="input" style="max-width:155px;letter-spacing:3px;font-weight:800;text-align:center;" maxlength="7" placeholder="482-915" />
+                  <button class="btn btn-sm btn-accent" onclick="OmniApp.claimPairPinFromEdge()">🔗 Kodu Eşleştir & Doldur</button>
+                  <button class="btn btn-sm btn-ok" onclick="OmniApp.generatePairPinOnPc()">🔢 PC'de Yeni Kod Üret</button>
+                </div>
+                <div id="pairPinOut" style="font-size:12px;color:var(--role-accent);margin-top:6px;font-weight:700;"></div>
+              </div>
+
+              <div style="padding:10px;border:1px solid var(--border);border-radius:12px;background:var(--surface-input);">
+                <div style="font-weight:700;font-size:12.5px;margin-bottom:6px;">2️⃣ Master Token ile PC Kapalıyken Bile Bulut Kasasından Çek</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="btn btn-sm btn-accent" onclick="OmniApp.pullVaultFromEdge()">🛰️ Edge Kasasından Otomatik Çek</button>
+                  <button class="btn btn-sm" onclick="OmniApp.pullVaultFromPc()">💻 Açık PC'den Çek</button>
+                </div>
+              </div>
+
+              <div style="padding:10px;border:1px solid var(--border);border-radius:12px;background:var(--surface-input);">
+                <div style="font-weight:700;font-size:12.5px;margin-bottom:6px;">3️⃣ Akıllı .env / JSON Yapıştır & Dosyadan İçe Aktar</div>
+                <textarea id="envPasteBox" class="textarea" rows="2" style="font-family:var(--font-mono);font-size:11.5px;" placeholder='GEMINI_API_KEY="..."\nGITHUB_PERSONAL_ACCESS_TOKEN="ghp_..."'></textarea>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                  <button class="btn btn-sm btn-ok" onclick="OmniApp.parseEnvPasteToInputs()">📋 Yapıştırılandan Otomatik Doldur</button>
+                  <label class="btn btn-sm" style="cursor:pointer;">📂 .env / .json Seç<input type="file" accept=".env,.json,.txt" style="display:none;" onchange="OmniApp.importEnvFile(this)" /></label>
+                  <button class="btn btn-sm" onclick="OmniApp.exportCredsJson()">📤 Yedek İndir (.json)</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>✍️ Manuel API, Token, ID & GitHub Girişi</span>
+              <button class="btn btn-sm" onclick="OmniApp.toggleCredSecretVis()">👁️ Göster/Gizle</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <label style="font-size:11.5px;color:var(--muted);">🔑 COMMANDER_TOKEN (Master & Edge Admin Anahtarı)
+                <input id="ck_commander" class="input cred-sec" type="password" value="${esc(cTok)}" placeholder="Komutan erişim anahtarı" />
+              </label>
+              <label style="font-size:11.5px;color:var(--muted);">✨ GEMINI_API_KEY (Doğrudan Mobil Gemini AI)
+                <input id="ck_gemini" class="input cred-sec" type="password" value="${esc(cGem)}" placeholder="AIza... veya AQ..." />
+              </label>
+              <label style="font-size:11.5px;color:var(--muted);">🐙 GITHUB_PERSONAL_ACCESS_TOKEN (Doğrudan Mobil GitHub & APK Build)
+                <input id="ck_gh_pat" class="input cred-sec" type="password" value="${esc(cGhPat)}" placeholder="ghp_... veya github_pat_..." />
+              </label>
+              <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px;">
+                <label style="font-size:11.5px;color:var(--muted);">👤 GitHub Kullanıcı / Org
+                  <input id="ck_gh_owner" class="input" value="${esc(cGhOwner)}" placeholder="Fariqo" />
+                </label>
+                <label style="font-size:11.5px;color:var(--muted);">📦 Varsayılan GitHub Repo
+                  <input id="ck_gh_repo" class="input" value="${esc(cGhRepo)}" placeholder="Fariqo/omni-studio-apk" />
+                </label>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label style="font-size:11.5px;color:var(--muted);">🤖 Telegram Bot Token (İş / Ana)
+                  <input id="ck_tg_work" class="input cred-sec" type="password" value="${esc(cTgWork)}" placeholder="123456:AAF..." />
+                </label>
+                <label style="font-size:11.5px;color:var(--muted);">🏠 Telegram Bot Token (Ev / Yedek)
+                  <input id="ck_tg_home" class="input cred-sec" type="password" value="${esc(cTgHome)}" placeholder="123456:AAE..." />
+                </label>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px;">
+                <label style="font-size:11.5px;color:var(--muted);">🆔 Telegram AUTHORIZED_USER_ID
+                  <input id="ck_uid" class="input" value="${esc(cUid)}" placeholder="624516644" />
+                </label>
+                <label style="font-size:11.5px;color:var(--muted);">💻 PC / Tünel URL (:8765)
+                  <input id="ck_pc_base" class="input" value="${esc(cBase)}" placeholder="http://10.53.0.105:8765" />
+                </label>
+              </div>
+              <label style="font-size:11.5px;color:var(--muted);">🛰️ Cloudflare Edge Worker URL
+                <input id="ck_worker" class="input" value="${esc(cEdge)}" placeholder="${EDGE_URL}" />
+              </label>
+
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+                <button class="btn btn-accent" onclick="OmniApp.saveAllCredInputs()">💾 Kaydet & Senkronla</button>
+                <button class="btn btn-ok" onclick="OmniApp.testAllCredsLive()">🧪 Tüm Anahtarları Canlı Test Et</button>
+              </div>
+              <pre id="credDiagBox" class="term-out" style="min-height:66px;max-height:170px;margin:4px 0 0 0;">Hazır — Kaydet veya Canlı Test Et tuşuna basın.</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>🐙 Doğrudan Mobil GitHub & Telegram Kontrolü (PC Kapalıyken Bile Çalışır)</span></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <button class="btn btn-sm btn-accent" onclick="OmniApp.directGithubRepos()">📚 Repolarımı Listele</button>
+            <button class="btn btn-sm" onclick="OmniApp.directGithubRuns()">🔍 Son APK/EXE Build Durumu</button>
+            <button class="btn btn-sm btn-ok" onclick="OmniApp.directGithubDispatchBuild()">🚀 Telefondan Yeni APK Derlemesi Başlat</button>
+            <button class="btn btn-sm" onclick="OmniApp.directTelegramPing()">✈️ Doğrudan Telegram Test Mesajı At</button>
+          </div>
+          <pre id="directGhOut" class="term-out" style="min-height:80px;max-height:220px;margin:0;">GitHub / Telegram doğrudan mobil işlemler için yukarıdaki butonları kullanın.</pre>
+        </div>
+      `;
     } else {
       const curTheme = localStorage.getItem('omni_v6_theme') || 'dark';
       body = `
@@ -1625,7 +1839,10 @@
                 <button class="btn btn-sm ${curTheme === val ? 'btn-accent' : ''}" onclick="OmniApp.applyTheme('${val}');OmniApp.renderVault();">${lbl}</button>
               `).join('')}
             </div>
-            <button class="btn btn-sm" onclick="OmniApp.openServerModal()">🔌 Sunucu & Tünel Ayarları</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-sm btn-accent" onclick="OmniApp.goView('vault','keys')">🔑 API, Token & GitHub Ayarları</button>
+              <button class="btn btn-sm" onclick="OmniApp.openServerModal()">🔌 Hızlı Sunucu / Tünel</button>
+            </div>
           </div>
           <div class="card">
             <div class="card-title"><span>🔒 Otonomi Politikası & Zamansal Hafıza</span></div>
@@ -1646,6 +1863,7 @@
     pane.innerHTML = `
       <div class="wrap-inner">
         <div class="seg-bar">
+          <button class="seg-btn ${sub === 'keys' ? 'active' : ''}" onclick="OmniApp.goView('vault', 'keys')">🔑 API & GitHub</button>
           <button class="seg-btn ${sub === 'tasks' ? 'active' : ''}" onclick="OmniApp.goView('vault', 'tasks')">✅ Görevler & Makro</button>
           <button class="seg-btn ${sub === 'notes' ? 'active' : ''}" onclick="OmniApp.goView('vault', 'notes')">📝 Not Kasası</button>
           <button class="seg-btn ${sub === 'prefs' ? 'active' : ''}" onclick="OmniApp.goView('vault', 'prefs')">⚙️ Tema & Kalkan</button>
@@ -1763,6 +1981,7 @@
       action: () => { setActiveRole(r.id); goView('pulse'); },
     }));
     const extra = [
+      { title: '🔑 API, Token, ID & GitHub Ayarları', sub: '6 haneli otomatik eşleştirme & manuel kasa', action: () => goView('vault', 'keys') },
       { title: '🎙️ Canlı Sesli Küreyi Aç', sub: 'Türkçe konuş & doğrudan çalıştır', action: () => openVoiceOrb() },
       { title: '🔌 Sunucu & Cloudflare Tüneli', sub: 'Bağlantı ayarları ve otomatik keşif', action: () => openServerModal() },
     ];
@@ -1778,6 +1997,349 @@
     });
   }
 
+  /* ========================================================================
+     AUTOMATIC + MANUAL CREDENTIALS, 6-DIGIT PAIRING & DIRECT APK GITHUB/TG
+     ======================================================================== */
+  function applyBundleToStorage(b, overwriteExisting = true) {
+    if (!b || typeof b !== 'object') return;
+    const setIf = (lsKey, val) => {
+      const clean = String(val || '').trim();
+      if (!clean) return;
+      if (overwriteExisting || !localStorage.getItem(lsKey)) localStorage.setItem(lsKey, clean);
+    };
+    const pcTarget = b.pc_tunnel_url || b.pc_lan_url || '';
+    if (IS_STANDALONE && pcTarget) setIf('omni_v6_api_base', pcTarget);
+    setIf('omni_v7_worker_url', b.worker_url);
+    setIf('omni_v6_token', b.commander_token);
+    setIf('omni_v7_gemini_key', b.gemini_api_key);
+    setIf('omni_v7_github_pat', b.github_pat);
+    setIf('omni_v7_github_owner', b.github_owner);
+    setIf('omni_v7_github_repo', b.github_repo);
+    setIf('omni_v7_tg_work', b.telegram_token_work);
+    setIf('omni_v7_tg_home', b.telegram_token_home);
+    setIf('omni_v7_user_id', b.authorized_user_id);
+  }
+
+  async function autoHydrateCredentials() {
+    // When connected to authorized local/tunnel PC, auto-fill empty APK/browser credential slots
+    try {
+      const d = await apiGet('/api/credentials/bundle?reveal=1');
+      if (d?.ok && d.bundle) {
+        applyBundleToStorage(d.bundle, false);
+      }
+    } catch (_) {}
+  }
+
+  async function pullVaultFromPc() {
+    try {
+      const d = await apiGet('/api/credentials/bundle?reveal=1');
+      if (!d.ok || !d.bundle) throw new Error(d.error || 'PC yanıt vermedi');
+      applyBundleToStorage(d.bundle, true);
+      toast('✅ Açık PC üzerinden tüm API, Token, ID ve GitHub ayarları çekildi!');
+      renderVault();
+    } catch (e) {
+      toast(`❌ PC üzerinden çekilemedi: ${e.message}`);
+    }
+  }
+
+  async function pullVaultFromEdge() {
+    const tok = (document.getElementById('ck_commander')?.value || localStorage.getItem('omni_v6_token') || '').trim();
+    const wurl = (document.getElementById('ck_worker')?.value || getWorkerUrl()).trim().replace(/\/+$/, '');
+    if (!tok) { toast('Önce COMMANDER_TOKEN kutusunu doldurun veya 6 haneli eşleştirme kodu kullanın.'); return; }
+    try {
+      const r = await fetch(`${wurl}/vault-sync`, { headers: { 'X-Admin-Secret': tok } });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      applyBundleToStorage(d.bundle, true);
+      toast('✅ Cloudflare Edge kasasından tüm ayarlar otomatik dolduruldu!');
+      renderVault();
+    } catch (e) {
+      toast(`❌ Edge kasa hatası: ${e.message}`);
+    }
+  }
+
+  async function generatePairPinOnPc() {
+    const out = document.getElementById('pairPinOut');
+    if (out) out.textContent = '⏳ 6 haneli kod üretiliyor...';
+    try {
+      const d = await apiPost('/api/credentials/pair_create', {});
+      if (!d.ok) throw new Error(d.error || 'Kod üretilemedi');
+      if (out) out.textContent = `🔢 APK Eşleştirme Kodu: ${d.pin_formatted} (5 dakika geçerli — telefona girin)`;
+      toast(`🔢 Kod hazır: ${d.pin_formatted}`);
+    } catch (e) {
+      if (out) out.textContent = `❌ ${e.message} (Bu buton PC bağlıyken çalışır; telefonda kodu üst kutuya girip "Kodu Eşleştir" deyin.)`;
+    }
+  }
+
+  async function claimPairPinFromEdge() {
+    const pin = (document.getElementById('pairPinInput')?.value || '').replace(/\D/g, '');
+    const out = document.getElementById('pairPinOut');
+    if (pin.length !== 6) { toast('6 haneli eşleştirme kodunu giriniz.'); return; }
+    if (out) out.textContent = '⏳ Cloudflare Edge üzerinden eşleştiriliyor...';
+    try {
+      const r = await fetch(`${getWorkerUrl()}/pair-claim`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin }),
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      applyBundleToStorage(d.bundle, true);
+      toast('🎉 Eşleştirme başarılı! Tüm API, Token, ID ve GitHub ayarları yüklendi.');
+      renderVault();
+      refreshTelemetry();
+    } catch (e) {
+      if (out) out.textContent = `❌ ${e.message}`;
+      toast(`❌ ${e.message}`);
+    }
+  }
+
+  function parseEnvString(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return null;
+    if (text.startsWith('{')) {
+      try {
+        const j = JSON.parse(text);
+        return j.bundle || j;
+      } catch (_) {}
+    }
+    const kv = {};
+    text.split(/\r?\n/).forEach(ln => {
+      const s = ln.trim();
+      if (!s || s.startsWith('#') || !s.includes('=')) return;
+      const idx = s.indexOf('=');
+      const k = s.slice(0, idx).trim();
+      const v = s.slice(idx + 1).trim().replace(/^['"]|['"]$/g, '');
+      kv[k] = v;
+    });
+    return {
+      commander_token: kv.COMMANDER_TOKEN || kv.WORKER_ADMIN_SECRET || '',
+      gemini_api_key: kv.GEMINI_API_KEY || '',
+      github_pat: kv.GITHUB_PERSONAL_ACCESS_TOKEN || kv.GITHUB_TOKEN || '',
+      github_owner: kv.GITHUB_OWNER || 'Fariqo',
+      github_repo: kv.GITHUB_SYNC_REPO || 'Fariqo/omni-studio-apk',
+      telegram_token_work: kv.TELEGRAM_TOKEN_ABW || kv.TELEGRAM_TOKEN || '',
+      telegram_token_home: kv.TELEGRAM_TOKEN_ABH || '',
+      authorized_user_id: kv.AUTHORIZED_USER_ID || '',
+      worker_url: kv.CLOUDFLARE_WORKER_URL || '',
+      pc_lan_url: kv.PC_SERVER_URL || '',
+    };
+  }
+
+  function parseEnvPasteToInputs() {
+    const raw = document.getElementById('envPasteBox')?.value || '';
+    const parsed = parseEnvString(raw);
+    if (!parsed) { toast('Yapıştırılan metin boş veya tanınmadı.'); return; }
+    applyBundleToStorage(parsed, true);
+    toast('✅ .env / JSON ayrıştırıldı ve kaydedildi!');
+    renderVault();
+  }
+
+  function importEnvFile(inputEl) {
+    const file = inputEl?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const parsed = parseEnvString(String(reader.result || ''));
+      if (parsed) {
+        applyBundleToStorage(parsed, true);
+        toast(`✅ ${file.name} içe aktarıldı!`);
+        renderVault();
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function exportCredsJson() {
+    const bundle = collectCredInputs();
+    const blob = new Blob([JSON.stringify({ version: '7.1', exported_at: new Date().toISOString(), bundle }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'omni-apex-vault-keys.json';
+    a.click();
+    toast('📤 Anahtar yedeği indirildi.');
+  }
+
+  function toggleCredSecretVis() {
+    document.querySelectorAll('.cred-sec').forEach(el => {
+      el.type = el.type === 'password' ? 'text' : 'password';
+    });
+  }
+
+  function collectCredInputs() {
+    return {
+      commander_token: (document.getElementById('ck_commander')?.value || localStorage.getItem('omni_v6_token') || '').trim(),
+      gemini_api_key: (document.getElementById('ck_gemini')?.value || localStorage.getItem('omni_v7_gemini_key') || '').trim(),
+      github_pat: (document.getElementById('ck_gh_pat')?.value || localStorage.getItem('omni_v7_github_pat') || '').trim(),
+      github_owner: (document.getElementById('ck_gh_owner')?.value || localStorage.getItem('omni_v7_github_owner') || 'Fariqo').trim(),
+      github_repo: (document.getElementById('ck_gh_repo')?.value || localStorage.getItem('omni_v7_github_repo') || 'Fariqo/omni-studio-apk').trim(),
+      telegram_token_work: (document.getElementById('ck_tg_work')?.value || localStorage.getItem('omni_v7_tg_work') || '').trim(),
+      telegram_token_home: (document.getElementById('ck_tg_home')?.value || localStorage.getItem('omni_v7_tg_home') || '').trim(),
+      authorized_user_id: (document.getElementById('ck_uid')?.value || localStorage.getItem('omni_v7_user_id') || '').trim(),
+      pc_lan_url: (document.getElementById('ck_pc_base')?.value || localStorage.getItem('omni_v6_api_base') || '').trim().replace(/\/+$/, ''),
+      worker_url: (document.getElementById('ck_worker')?.value || localStorage.getItem('omni_v7_worker_url') || EDGE_URL).trim().replace(/\/+$/, ''),
+    };
+  }
+
+  async function saveAllCredInputs() {
+    const b = collectCredInputs();
+    if (b.pc_lan_url) localStorage.setItem('omni_v6_api_base', b.pc_lan_url); else localStorage.removeItem('omni_v6_api_base');
+    localStorage.setItem('omni_v7_worker_url', b.worker_url || EDGE_URL);
+    if (b.commander_token) localStorage.setItem('omni_v6_token', b.commander_token);
+    if (b.gemini_api_key) localStorage.setItem('omni_v7_gemini_key', b.gemini_api_key);
+    if (b.github_pat) localStorage.setItem('omni_v7_github_pat', b.github_pat);
+    if (b.github_owner) localStorage.setItem('omni_v7_github_owner', b.github_owner);
+    if (b.github_repo) localStorage.setItem('omni_v7_github_repo', b.github_repo);
+    if (b.telegram_token_work) localStorage.setItem('omni_v7_tg_work', b.telegram_token_work);
+    if (b.telegram_token_home) localStorage.setItem('omni_v7_tg_home', b.telegram_token_home);
+    if (b.authorized_user_id) localStorage.setItem('omni_v7_user_id', b.authorized_user_id);
+
+    const diag = document.getElementById('credDiagBox');
+    let msg = '✅ Cihaz hafızasına (APK / Tarayıcı) kaydedildi.';
+
+    try {
+      const pcRes = await apiPost('/api/credentials/save', b);
+      if (pcRes.ok) msg += `\n💻 PC .env güncellendi (${(pcRes.updated_keys || []).length} anahtar).`;
+    } catch (_) {
+      // If PC offline, still push extras directly to Cloudflare Edge KV if token exists!
+      if (b.commander_token && b.worker_url) {
+        try {
+          await fetch(`${b.worker_url}/vault-sync`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': b.commander_token },
+            body: JSON.stringify({ github_pat: b.github_pat, github_owner: b.github_owner, github_repo: b.github_repo, pc_lan_url: b.pc_lan_url }),
+          });
+          msg += '\n🛰️ Cloudflare Edge Bulut Kasasına da senkronlandı.';
+        } catch (_) {}
+      }
+    }
+    if (diag) diag.textContent = msg;
+    toast('💾 Tüm API, Token & GitHub ayarları kaydedildi.');
+    refreshTelemetry();
+  }
+
+  async function testAllCredsLive() {
+    const b = collectCredInputs();
+    const diag = document.getElementById('credDiagBox');
+    if (diag) diag.textContent = '⏳ PC, Edge, Gemini, GitHub ve Telegram canlı test ediliyor...';
+    const lines = [];
+
+    // 1. PC
+    try {
+      const p = await apiGet('/api/ping');
+      lines.push(`🟢 PC Sunucusu: AKTİF (${p.engine})`);
+    } catch (e) { lines.push(`⚪ PC Sunucusu: Çevrimdışı (${e.message})`); }
+
+    // 2. Cloudflare Edge
+    try {
+      const r = await fetch(`${b.worker_url || EDGE_URL}/`);
+      const d = await r.json();
+      lines.push(`🟢 Cloudflare Edge: ${d.status} (KV=${d.kv_bound}, D1=${d.d1_bound})`);
+    } catch (e) { lines.push(`🔴 Cloudflare Edge: ${e.message}`); }
+
+    // 3. Gemini API
+    if (b.gemini_api_key) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(b.gemini_api_key)}`);
+        const d = await r.json();
+        lines.push(r.ok ? `🟢 Gemini API: GEÇERLİ (${(d.models || []).length} model açık)` : `🔴 Gemini API: ${d.error?.message || r.status}`);
+      } catch (e) { lines.push(`🔴 Gemini API: ${e.message}`); }
+    } else lines.push('⚪ Gemini API: Anahtar girilmedi');
+
+    // 4. GitHub PAT
+    if (b.github_pat) {
+      try {
+        const r = await fetch('https://api.github.com/user', { headers: { Authorization: `Bearer ${b.github_pat}`, Accept: 'application/vnd.github+json' } });
+        const d = await r.json();
+        lines.push(r.ok ? `🟢 GitHub Token: GEÇERLİ (@${d.login} • ${d.public_repos ?? 0}+${d.total_private_repos ?? 0} repo)` : `🔴 GitHub Token: ${d.message || r.status}`);
+      } catch (e) { lines.push(`🔴 GitHub Token: ${e.message}`); }
+    } else lines.push('⚪ GitHub Token: Anahtar girilmedi');
+
+    // 5. Telegram Bot
+    if (b.telegram_token_work) {
+      try {
+        const r = await fetch(`https://api.telegram.org/bot${b.telegram_token_work}/getMe`);
+        const d = await r.json();
+        lines.push(d.ok ? `🟢 Telegram İş Botu: @${d.result.username} (User ID: ${b.authorized_user_id || 'Tanımsız'})` : `🔴 Telegram Bot: ${d.description || 'Hatalı'}`);
+      } catch (e) { lines.push(`🔴 Telegram Bot: ${e.message}`); }
+    } else lines.push('⚪ Telegram Bot: Token girilmedi');
+
+    if (diag) diag.textContent = lines.join('\n');
+  }
+
+  async function directGithubRepos() {
+    const pat = (localStorage.getItem('omni_v7_github_pat') || document.getElementById('ck_gh_pat')?.value || '').trim();
+    const out = document.getElementById('directGhOut');
+    if (!pat) { toast('Önce GITHUB_PERSONAL_ACCESS_TOKEN kaydedin veya eşleştirin.'); return; }
+    if (out) out.textContent = '⏳ GitHub repolarınız doğrudan çekiliyor...';
+    try {
+      const r = await fetch('https://api.github.com/user/repos?sort=updated&per_page=12', {
+        headers: { Authorization: `Bearer ${pat}`, Accept: 'application/vnd.github+json' },
+      });
+      const list = await r.json();
+      if (!r.ok) throw new Error(list.message || `HTTP ${r.status}`);
+      out.textContent = list.map(rp => `• ${rp.full_name} [${rp.private ? '🔒 Özel' : '🌐 Açık'}] — Güncelleme: ${(rp.pushed_at || '').slice(0, 16).replace('T', ' ')}`).join('\n');
+    } catch (e) { if (out) out.textContent = `❌ GitHub hatası: ${e.message}`; }
+  }
+
+  async function directGithubRuns() {
+    const pat = (localStorage.getItem('omni_v7_github_pat') || document.getElementById('ck_gh_pat')?.value || '').trim();
+    const repo = (localStorage.getItem('omni_v7_github_repo') || document.getElementById('ck_gh_repo')?.value || 'Fariqo/omni-studio-apk').trim();
+    const out = document.getElementById('directGhOut');
+    if (!pat) { toast('Önce GITHUB_PERSONAL_ACCESS_TOKEN kaydedin.'); return; }
+    if (out) out.textContent = `⏳ ${repo} GitHub Actions koşuları sorgulanıyor...`;
+    try {
+      const r = await fetch(`https://api.github.com/repos/${repo}/actions/runs?per_page=5`, {
+        headers: { Authorization: `Bearer ${pat}`, Accept: 'application/vnd.github+json' },
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.message || `HTTP ${r.status}`);
+      out.textContent = (d.workflow_runs || []).map(rn =>
+        `• #${rn.run_number} ${rn.name} | ${rn.status}/${rn.conclusion || '...'} | ${(rn.head_sha || '').slice(0, 7)}\n  ${rn.html_url}`
+      ).join('\n\n') || 'Koşu bulunamadı.';
+    } catch (e) { if (out) out.textContent = `❌ ${e.message}`; }
+  }
+
+  async function directGithubDispatchBuild() {
+    const pat = (localStorage.getItem('omni_v7_github_pat') || document.getElementById('ck_gh_pat')?.value || '').trim();
+    const repo = (localStorage.getItem('omni_v7_github_repo') || document.getElementById('ck_gh_repo')?.value || 'Fariqo/omni-studio-apk').trim();
+    const out = document.getElementById('directGhOut');
+    if (!pat) { toast('Önce GITHUB_PERSONAL_ACCESS_TOKEN kaydedin.'); return; }
+    if (out) out.textContent = `⏳ ${repo} üzerinde yeni çoklu-platform APK/EXE derlemesi tetikleniyor...`;
+    try {
+      const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/build-all-platforms.yml/dispatches`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${pat}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: 'main', inputs: { app_name: 'OmniApexApp', app_id: 'com.omniapex.studio', target_platform: 'all' } }),
+      });
+      if (r.status === 204 || r.ok) {
+        if (out) out.textContent = `🚀 Yeni APK/EXE/macOS derlemesi başarıyla başlatıldı!\n5 saniye sonra "Son APK/EXE Build Durumu" ile izleyebilirsiniz.`;
+        toast('🚀 GitHub Actions derlemesi tetiklendi!');
+      } else {
+        const d = await r.json().catch(() => ({}));
+        throw new Error(d.message || `HTTP ${r.status}`);
+      }
+    } catch (e) { if (out) out.textContent = `❌ Tetikleme hatası: ${e.message}`; }
+  }
+
+  async function directTelegramPing() {
+    const tok = (localStorage.getItem('omni_v7_tg_work') || document.getElementById('ck_tg_work')?.value || '').trim();
+    const uid = (localStorage.getItem('omni_v7_user_id') || document.getElementById('ck_uid')?.value || '').trim();
+    const out = document.getElementById('directGhOut');
+    if (!tok || !uid) { toast('Telegram Bot Token ve AUTHORIZED_USER_ID gereklidir.'); return; }
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${tok}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: uid, text: '📱 OMNI-APEX OS v7.1 Mobil Kasa üzerinden doğrudan bağlantı testi başarılı!' }),
+      });
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.description || 'Telegram hatası');
+      if (out) out.textContent = `✅ Telegram mesajı doğrudan gönderildi (Mesaj ID: ${d.result.message_id}).`;
+      toast('✈️ Telegram mesajı iletildi!');
+    } catch (e) { if (out) out.textContent = `❌ ${e.message}`; }
+  }
+
   const API = {
     goView, setActiveRole, switchPillar, switchPillarInSheet, setModel, newSession, loadSession,
     runMission, sendPrompt, resolveApproval, saveNoteFromText, speakLast,
@@ -1788,8 +2350,11 @@
     quickRunToolPrompt, execQuickTerm, browseDir, openWsFile, saveWsFile,
     loadMissionData, drainEdgeInbox, testEdgeTrigger, restoreBackup,
     loadVaultData, renderVault, addVaultTask, toggleVaultTask, deleteVaultTask, addVaultNote, deleteVaultNote, runMacro, saveTemporalFact,
+    pullVaultFromPc, pullVaultFromEdge, generatePairPinOnPc, claimPairPinFromEdge,
+    parseEnvPasteToInputs, importEnvFile, exportCredsJson, toggleCredSecretVis, saveAllCredInputs, testAllCredsLive,
+    directGithubRepos, directGithubRuns, directGithubDispatchBuild, directTelegramPing,
     openSheet, closeSheet, openPalette, closePalette, filterPalette,
-    openServerModal, closeServerModal, saveAndTestServer, discoverTunnelFromEdge, callEdgeAI,
+    openServerModal, closeServerModal, saveAndTestServer, discoverTunnelFromEdge, callEdgeAI, callDirectGeminiApk,
     applyTheme, copyB64, toast, apiGet, apiPost, esc,
   };
 
